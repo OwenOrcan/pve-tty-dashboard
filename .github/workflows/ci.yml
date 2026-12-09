@@ -1,0 +1,65 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install test tools
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends shellcheck bats jq
+
+      - name: shellcheck
+        run: >
+          shellcheck -x
+          bin/pve-tty-dashboard lib/pve-tty-dashboard/render lib/pve-tty-dashboard/*.sh
+          tests/bin/whiptail tests/bin/systemctl
+          debian/postinst debian/prerm debian/postrm
+
+      - name: bats
+        run: bats tests
+
+  package:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential debhelper lintian
+
+      - name: Build the package
+        run: |
+          dpkg-buildpackage -us -uc -b
+          mkdir -p dist
+          mv ../pve-tty-dashboard_*_all.deb dist/
+
+      - name: lintian
+        run: lintian --fail-on error,warning --display-info dist/*.deb
+
+      - name: Install, preview and remove
+        run: |
+          apt-get install -y ./dist/pve-tty-dashboard_*_all.deb
+          pve-tty-dashboard version
+          F="$PWD/tests/fixtures/basic"
+          PTD_FIXTURES="$F" PTD_SYSROOT="$F/root" PTD_COLS=80 PTD_ROWS=24 pve-tty-dashboard preview
+          # installing must not enable the unit
+          test ! -e /etc/systemd/system/multi-user.target.wants/pve-tty-dashboard.service
+          apt-get purge -y pve-tty-dashboard
+          test ! -e /usr/bin/pve-tty-dashboard
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb
+          path: dist/*.deb

@@ -1,0 +1,356 @@
+#!/usr/bin/env bash
+# pve-tty-dashboard renderer: read-only status screen for a Proxmox VE node's console.
+# pve-tty-dashboard.service runs it on tty1. For one frame in your own terminal run
+# "pve-tty-dashboard preview".
+#
+# Test hooks (see also common.sh):
+#   PTD_ONESHOT=1       render one frame to stdout and exit
+#   PTD_COLS, PTD_ROWS  screen size instead of asking the terminal
+#   PTD_NOW             fixed clock text
+
+export LC_ALL=C.UTF-8
+
+PTD_LIB="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+# shellcheck source=lib/pve-tty-dashboard/common.sh
+. "$PTD_LIB/common.sh"
+# shellcheck source=lib/pve-tty-dashboard/config.sh
+. "$PTD_LIB/config.sh"
+# shellcheck source=lib/pve-tty-dashboard/gpu.sh
+. "$PTD_LIB/gpu.sh"
+
+cfg_load
+for err in "${CFG_ERRORS[@]}"; do echo "pve-tty-dashboard: $PTD_CONF: $err" >&2; done
+
+ONESHOT="${PTD_ONESHOT:-0}"
+R="$PTD_SYSROOT"
+
+E=$'\e'
+RST="${E}[0m" BOLD="${E}[1m" DIM="${E}[90m"
+GRN="${E}[32m" YLW="${E}[33m" RED="${E}[31m" CYN="${E}[36m"
+
+# UTF-8 glyphs written as bytes, so this file stays ASCII and works in any locale.
+G_FULL=$'\xe2\x96\x88'    # full block
+G_SHADE=$'\xe2\x96\x91'   # light shade
+G_HR=$'\xe2\x94\x80'      # box drawing, horizontal
+G_DOT=$'\xc2\xb7'         # middle dot
+G_DEG=$'\xc2\xb0'         # degree sign
+
+NODE="$(ptd_node)"
+NODE="${NODE:-localhost}"
+PVEVER="$(ptd_src pveversion pveversion | sed -E 's|^pve-manager/([^/]+)/.*|\1|')"
+GPU_BACKEND="$(gpu_resolve "$GPU")"
+
+CPUTEMP=""
+for h in "$R"/sys/class/hwmon/hwmon*; do
+    case "$(cat "$h/name" 2>/dev/null)" in
+        coretemp|k10temp|zenpower|cpu_thermal) CPUTEMP="$h/temp1_input"; break ;;
+    esac
+done
+
+if [ "$ONESHOT" != 1 ]; then
+    setterm --blank 0 --powersave off 2>/dev/null
+    [ -n "$FONT" ] && setfont "$FONT" 2>/dev/null
+    printf '%s' "${E}[?25l${E}[2J"
+    trap '' INT QUIT TSTP HUP
+    trap 'printf "%s" "${E}[?25h${E}[0m${E}[2J${E}[H"; exit 0' TERM
+fi
+
+# Ask for the size after setfont: the font decides how many cells fit.
+if [ -n "${PTD_COLS:-}" ] && [ -n "${PTD_ROWS:-}" ]; then
+    COLS=$PTD_COLS ROWS=$PTD_ROWS
+else
+    read -r ROWS COLS < <(stty size 2>/dev/null || echo "30 100")
+fi
+[[ $COLS =~ ^[0-9]+$ ]] || COLS=100
+[[ $ROWS =~ ^[0-9]+$ ]] || ROWS=30
+
+has_section() { [[ " $SECTIONS " == *" $1 "* ]]; }
+
+pctcol() {  # pctcol <pct> <warn> <crit>
+    local p=${1%%.*}
+    [[ $p =~ ^[0-9]+$ ]] || p=0
+    if   (( p >= $3 )); then printf '%s' "$RED"
+    elif (( p >= $2 )); then printf '%s' "$YLW"
+    else                     printf '%s' "$GRN"; fi
+}
+
+bar() {  # bar <pct> <width> <warn> <crit>
+    local p=${1%%.*} w=$2 f i s
+    [[ $p =~ ^[0-9]+$ ]] || p=0
+    (( p > 100 )) && p=100
+    f=$(( p * w / 100 ))
+    s="$(pctcol "$p" "$3" "$4")"
+    for ((i = 0; i < f; i++)); do s+=$G_FULL; done
+    s+="$DIM"
+    for ((i = f; i < w; i++)); do s+=$G_SHADE; done
+    printf '%s' "$s$RST"
+}
+
+humM() {  # <MiB> -> human
+    awk -v m="$1" 'BEGIN { if (m >= 1024) printf "%.1fG", m / 1024; else printf "%dM", m }'
+}
+
+valid_array() {  # valid_array <json>: the input if it is a JSON array, else []
+    local out
+    out="$(jq -c 'if type == "array" then . else [] end' <<<"$1" 2>/dev/null)"
+    printf '%s' "${out:-[]}"
+}
+
+read_cpu() {
+    read -r _ cu cn cs ci cw cq csq cst _ < "$R/proc/stat"
+    CPU_I=$(( ci + cw ))
+    CPU_T=$(( cu + cn + cs + ci + cw + cq + csq + cst ))
+}
+
+read_net() {
+    local d="$R/sys/class/net/$NET_IFACE/statistics"
+    if [ -r "$d/rx_bytes" ]; then
+        NET_OK=1
+        NET_RX=$(< "$d/rx_bytes")
+        NET_TX=$(< "$d/tx_bytes")
+    else
+        NET_OK=0 NET_RX=0 NET_TX=0
+    fi
+    NET_TS=$EPOCHREALTIME
+}
+
+# ---- sections: each appends its lines to OUT ----
+L() { OUT+=("$1"); }
+
+sec_cpu() {
+    L " ${BOLD}CPU${RST}  $(bar "$CPUP" 20 "$CPU_WARN" "$CPU_CRIT") $(pctcol "$CPUP" "$CPU_WARN" "$CPU_CRIT")$(printf '%3d' "$CPUP")%$RST   load $LOADAVG   $TCOL$TEMP$RST"
+}
+
+sec_ram() {
+    L " ${BOLD}RAM${RST}  $(bar "$MEMP" 20 "$MEM_WARN" "$MEM_CRIT") $(pctcol "$MEMP" "$MEM_WARN" "$MEM_CRIT")$(printf '%3d' "$MEMP")%$RST   $MEMS   swap $SWAPS"
+}
+
+sec_gpu() {
+    local gb gr gv gf gw detail=""
+    [ "$GPU_BACKEND" = none ] && return 0
+    if [ -z "$GPU_LINE" ]; then
+        L " ${BOLD}GPU${RST}  $(bar 0 20 "$CPU_WARN" "$CPU_CRIT")${DIM} no data from $GPU_BACKEND sampler$RST"
+        return 0
+    fi
+    IFS=$'\t' read -r gb gr gv gf gw <<<"$GPU_LINE"
+    [ "$gr" != - ] && detail+="render ${gr}%  "
+    [ "$gv" != - ] && detail+="video ${gv}%  "
+    detail+="${gf}MHz  ${gw}W"
+    L " ${BOLD}GPU${RST}  $(bar "$gb" 20 "$CPU_WARN" "$CPU_CRIT") $(pctcol "$gb" "$CPU_WARN" "$CPU_CRIT")$(printf '%3d' "$gb")%$RST   $detail"
+}
+
+sec_net() {
+    if (( NET_OK )); then
+        L " ${BOLD}NET${RST}  $NET_IFACE  $NETLINE"
+    else
+        L " ${BOLD}NET${RST}  $NET_IFACE  ${DIM}interface not found$RST"
+    fi
+}
+
+sec_disk() {  # wraps onto extra lines when the storages do not fit in one
+    local line=" ${BOLD}DISK${RST} " vis=6 item v c first=1
+    if (( ${#DISK_ITEMS[@]} == 0 )); then
+        L "$line${DIM}no storage to show$RST"
+        return 0
+    fi
+    for item in "${DISK_ITEMS[@]}"; do
+        v=${item%%$'\t'*} c=${item#*$'\t'}
+        if (( !first && vis + 3 + ${#v} > COLS - 1 )); then
+            L "$line"
+            line="      " vis=6 first=1
+        fi
+        if (( first )); then line+="$c";    vis=$(( vis + ${#v} )); first=0
+        else                 line+="   $c"; vis=$(( vis + 3 + ${#v} )); fi
+    done
+    L "$line"
+}
+
+sec_ups() {
+    [ -n "$UPS_NAME" ] || return 0
+    L " ${BOLD}UPS${RST}  $UPSLINE"
+}
+
+sec_guests() {  # pages through the guests when they do not fit
+    local n=${#GROWS[@]} avail=$GUEST_AVAIL pages=1 page=0 head row
+    local id t name st cpu mem max mp stc
+    [ "$SHOW_LXC" = 1 ] || [ "$SHOW_VMS" = 1 ] || return 0
+    L ""
+    head=" ${BOLD}GUESTS${RST}  $GRUN/$GTOT running"
+    if (( avail < 1 )); then
+        L "$head   ${DIM}(no room left: pick a smaller font or fewer rows)$RST"
+        return 0
+    fi
+    if (( n > avail )); then
+        pages=$(( (n + avail - 1) / avail ))
+        page=$(( (EPOCHSECONDS / PAGE_SECONDS) % pages ))
+        head+="   ${DIM}page $(( page + 1 ))/$pages$RST"
+    fi
+    L "$head"
+    L "$DIM     ID  TYPE  NAME              STATE      CPU          MEM$RST"
+    for row in "${GROWS[@]:page * avail:avail}"; do
+        IFS=$'\t' read -r id t name st cpu mem max <<<"$row"
+        mp=0; (( max > 0 )) && mp=$(( 100 * mem / max ))
+        case $st in
+            running) stc="$GRN$(printf '%-8s' "$st")$RST" ;;
+            paused|suspended) stc="$YLW$(printf '%-8s' "$st")$RST" ;;
+            *)       stc="$RED$(printf '%-8s' "$st")$RST" ;;
+        esac
+        L "  $(printf '%5s' "$id")  $(printf '%-4s' "$t")  $(printf '%-16.16s' "$name")  $stc  $(pctcol "$cpu" "$CPU_WARN" "$CPU_CRIT")$(printf '%4d' "$cpu")%$RST  $(pctcol "$mp" "$MEM_WARN" "$MEM_CRIT")$(printf '%11s' "$(humM "$mem")/$(humM "$max")")$RST"
+    done
+}
+
+# ---- first samples for the CPU and network deltas ----
+read_cpu; read_net
+PREV_I=$CPU_I; PREV_T=$CPU_T
+PREV_RX=$NET_RX; PREV_TX=$NET_TX; PREV_TS=$NET_TS
+# One-shot test frames skip the warm-up; a live loop always takes it, or the first rates are wrong.
+{ [ "$ONESHOT" = 1 ] && [ -n "${PTD_FIXTURES:-}" ]; } || sleep 1
+
+while :; do
+    # ---- gather ----
+    GPU_LINE=""
+    if has_section gpu && [ "$GPU_BACKEND" != none ]; then
+        GPU_LINE="$(gpu_sample "$GPU_BACKEND")"
+    fi
+
+    STOR=""
+    has_section disk && STOR="$(storage_rows "$NODE")"
+
+    UPS=""
+    if has_section ups && [ -n "$UPS_NAME" ]; then
+        UPS="$(ptd_src upsc.txt upsc "$UPS_NAME")"
+    fi
+
+    GROWS=(); GRUN=0; GTOT=0
+    if has_section guests && { [ "$SHOW_LXC" = 1 ] || [ "$SHOW_VMS" = 1 ]; }; then
+        lxc='[]'; vms='[]'
+        [ "$SHOW_LXC" = 1 ] && lxc="$(ptd_src lxc.json timeout 15 pvesh get "/nodes/$NODE/lxc" --output-format json)"
+        [ "$SHOW_VMS" = 1 ] && vms="$(ptd_src qemu.json timeout 15 pvesh get "/nodes/$NODE/qemu" --output-format json)"
+        mapfile -t glines < <(jq -rn \
+            --argjson c "$(valid_array "$lxc")" --argjson v "$(valid_array "$vms")" \
+            --arg stopped "$SHOW_STOPPED" '
+            ([$c[] | .t = "CT"] + [$v[] | .t = "VM"]) | map(select((.template // 0) != 1)) as $all
+            | "\($all | map(select(.status == "running")) | length)\t\($all | length)",
+              ($all | map(select($stopped == "1" or .status == "running"))
+                | sort_by(.vmid | tonumber)[]
+                | [ .vmid, .t, (.name // "-"), (.status // "?"),
+                    ((.cpu // 0) * 100 | floor),
+                    ((.mem // 0) / 1048576 | floor),
+                    ((.maxmem // 0) / 1048576 | floor) ] | @tsv)' 2>/dev/null)
+        IFS=$'\t' read -r GRUN GTOT <<<"${glines[0]:-$'0\t0'}"
+        GROWS=("${glines[@]:1}")
+    fi
+
+    # ---- compute ----
+    read_cpu
+    dt_i=$(( CPU_I - PREV_I )); dt_t=$(( CPU_T - PREV_T ))
+    CPUP=0; (( dt_t > 0 )) && CPUP=$(( 100 * (dt_t - dt_i) / dt_t ))
+    PREV_I=$CPU_I; PREV_T=$CPU_T
+
+    read_net
+    NETLINE="$(awk -v rx=$(( NET_RX - PREV_RX )) -v tx=$(( NET_TX - PREV_TX )) \
+                   -v t0="$PREV_TS" -v t1="$NET_TS" \
+        'BEGIN { dt = t1 - t0; if (dt <= 0) dt = 1
+                 printf "rx %6.1f Mb/s   tx %6.1f Mb/s", rx * 8 / dt / 1e6, tx * 8 / dt / 1e6 }')"
+    PREV_RX=$NET_RX; PREV_TX=$NET_TX; PREV_TS=$NET_TS
+
+    TEMP="n/a"; TCOL=$DIM
+    if [ -n "$CPUTEMP" ] && [ -r "$CPUTEMP" ]; then
+        t=$(( $(< "$CPUTEMP") / 1000 ))
+        TEMP="${t}${G_DEG}C"
+        TCOL="$(pctcol "$t" "$TEMP_WARN" "$TEMP_CRIT")"
+    fi
+
+    mt=0; ma=0; swt=0; swf=0
+    while read -r k v _; do
+        case $k in
+            MemTotal:)     mt=$v ;;
+            MemAvailable:) ma=$v ;;
+            SwapTotal:)    swt=$v ;;
+            SwapFree:)     swf=$v ;;
+        esac
+    done < "$R/proc/meminfo"
+    mu=$(( mt - ma ))
+    MEMP=0; (( mt > 0 )) && MEMP=$(( 100 * mu / mt ))
+    MEMS="$(awk -v u=$mu -v t="$mt" 'BEGIN { printf "%.1fG/%.1fG", u / 1048576, t / 1048576 }')"
+    SWAPS="$(awk -v u=$(( swt - swf )) -v t="$swt" 'BEGIN { printf "%.1fG/%.1fG", u / 1048576, t / 1048576 }')"
+    LOADAVG="$(cut -d' ' -f1-3 "$R/proc/loadavg")"
+
+    DISK_ITEMS=()
+    while IFS=$'\t' read -r sid _ sact spct; do
+        [ -n "$sid" ] || continue
+        storage_selected "$sid" || continue
+        lab="$(label_for "$sid")"
+        if [ "$sact" = 1 ]; then
+            DISK_ITEMS+=("$lab ${spct}%"$'\t'"$lab $(pctcol "$spct" "$DISK_WARN" "$DISK_CRIT")${spct}%$RST")
+        else
+            DISK_ITEMS+=("$lab offline"$'\t'"$lab ${RED}offline$RST")
+        fi
+    done <<<"$STOR"
+
+    UPSLINE="${DIM}$UPS_NAME unavailable$RST"
+    if [ -n "$UPS" ]; then
+        us="$(awk -F': ' '$1 == "ups.status"      { print $2 }' <<<"$UPS")"
+        uc="$(awk -F': ' '$1 == "battery.charge"  { print $2 }' <<<"$UPS")"
+        ul="$(awk -F': ' '$1 == "ups.load"        { print $2 }' <<<"$UPS")"
+        iv="$(awk -F': ' '$1 == "input.voltage"   { print $2 }' <<<"$UPS")"
+        rt="$(awk -F': ' '$1 == "battery.runtime" { print $2 }' <<<"$UPS")"
+        uc=${uc%%.*}; rt=${rt%%.*}
+        case $us in
+            OL*) UST="${GRN}ONLINE$RST" ;;
+            OB*) UST="${RED}ON BATTERY$RST" ;;
+            *)   UST="${YLW}${us:-unknown}$RST" ;;
+        esac
+        UPSLINE="$UST   batt $(pctcol $(( 100 - ${uc:-100} )) 60 85)${uc:-?}%$RST   load ${ul:-?}%   ${iv:-?}V   ~$(( ${rt:-0} / 60 ))m runtime"
+    fi
+
+    # ---- layout ----
+    up="$(awk '{ s = int($1); printf "%dd %dh %dm", s / 86400, (s % 86400) / 3600, (s % 3600) / 60 }' "$R/proc/uptime")"
+    now="${PTD_NOW:-$(date '+%a %Y-%m-%d %H:%M')}"
+    left=" $NODE"
+    [ -n "$PVEVER" ] && left+=" $G_DOT PVE $PVEVER"
+    left+=" $G_DOT up $up"
+    gap=$(( COLS - ${#left} - ${#now} - 1 ))
+    if (( gap < 1 )); then gap=1; now=""; fi
+    hr=""; for ((i = 0; i < COLS - 2; i++)); do hr+=$G_HR; done
+
+    FRAME=("" "$BOLD$CYN$left$RST$(printf '%*s' "$gap" '')$DIM$now$RST" " $DIM$hr$RST")
+
+    # Count the lines of every other section first, so the guest list gets what is left.
+    used=$(( ${#FRAME[@]} + 2 ))
+    for s in $SECTIONS; do
+        [ "$s" = guests ] && continue
+        OUT=(); "sec_$s"
+        used=$(( used + ${#OUT[@]} ))
+    done
+    GUEST_AVAIL=$(( ROWS - used - 3 ))
+
+    # The footer is only a hint: give its two lines to the guests rather than page for a few.
+    FOOTER=1
+    n=${#GROWS[@]}
+    if (( n > GUEST_AVAIL && n <= GUEST_AVAIL + 2 )); then
+        FOOTER=0
+        GUEST_AVAIL=$(( GUEST_AVAIL + 2 ))
+    fi
+
+    for s in $SECTIONS; do
+        OUT=(); "sec_$s"
+        FRAME+=("${OUT[@]}")
+    done
+    (( FOOTER )) && FRAME+=("" " ${DIM}auto-refresh $G_DOT console login: plug in a keyboard, Ctrl+Alt+F2$RST")
+    FRAME=("${FRAME[@]:0:ROWS}")
+
+    # No newline after the last line: on a full screen it would scroll the console.
+    BUF=""
+    for i in "${!FRAME[@]}"; do
+        (( i > 0 )) && BUF+=$'\n'
+        BUF+="${FRAME[i]}${E}[K"
+    done
+
+    if [ "$ONESHOT" = 1 ]; then
+        printf '%s\n' "$BUF"
+        exit 0
+    fi
+    printf '%s' "${E}[H$BUF${E}[0J"
+    sleep "$REFRESH"
+done

@@ -1,0 +1,7 @@
+bin/pve-tty-dashboard usr/bin/
+lib/pve-tty-dashboard/render usr/lib/pve-tty-dashboard/
+lib/pve-tty-dashboard/common.sh usr/lib/pve-tty-dashboard/
+lib/pve-tty-dashboard/config.sh usr/lib/pve-tty-dashboard/
+lib/pve-tty-dashboard/gpu.sh usr/lib/pve-tty-dashboard/
+lib/pve-tty-dashboard/setup.sh usr/lib/pve-tty-dashboard/
+systemd/pve-tty-dashboard.service usr/lib/systemd/system/

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Test double for whiptail. Replays answers from $FAKE_WT_ANSWERS, one line per call,
+# removing each line as it is used. Line format: <exit code> [text the user "entered"]
+# Every call's arguments are appended to $FAKE_WT_LOG.
+
+: "${FAKE_WT_ANSWERS:?FAKE_WT_ANSWERS not set}"
+printf '%s\n' "$*" >> "${FAKE_WT_LOG:-/dev/null}"
+
+line="$(head -n 1 "$FAKE_WT_ANSWERS")"
+if [ -z "$line" ]; then
+    printf 'OUT OF ANSWERS\n' >> "${FAKE_WT_LOG:-/dev/null}"
+    exit 99
+fi
+sed -i '1d' "$FAKE_WT_ANSWERS"
+
+rc=${line%% *}
+out=""
+[ "$line" != "$rc" ] && out=${line#* }
+printf '%s' "$out" >&2
+exit "$rc"

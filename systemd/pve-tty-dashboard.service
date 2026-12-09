@@ -1,0 +1,22 @@
+[Unit]
+Description=pve-tty-dashboard status screen on tty1
+Documentation=https://github.com/OwenOrcan/pve-tty-dashboard
+After=systemd-user-sessions.service pve-cluster.service pvestatd.service nut-server.service nut-monitor.service
+Conflicts=getty@tty1.service
+
+[Service]
+Type=simple
+Environment=TERM=linux LC_ALL=C.UTF-8
+ExecStart=/usr/lib/pve-tty-dashboard/render
+StandardInput=tty
+StandardOutput=tty
+StandardError=journal
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

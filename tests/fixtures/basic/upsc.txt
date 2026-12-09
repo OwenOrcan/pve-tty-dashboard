@@ -1,0 +1,5 @@
+battery.charge: 100
+battery.runtime: 2880
+input.voltage: 120.0
+ups.load: 15
+ups.status: OL

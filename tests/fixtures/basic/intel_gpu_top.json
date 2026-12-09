@@ -1,0 +1,80 @@
+[
+{
+	"period": {
+		"duration": 250.1,
+		"unit": "ms"
+	},
+	"frequency": {
+		"requested": 300.0,
+		"actual": 300.0,
+		"unit": "MHz"
+	},
+	"power": {
+		"GPU": 0.1,
+		"Package": 20.0,
+		"unit": "W"
+	},
+	"engines": {
+		"Render/3D": {
+			"busy": 1.0,
+			"sema": 0.0,
+			"wait": 0.0,
+			"unit": "%"
+		},
+		"Video": {
+			"busy": 2.0,
+			"sema": 0.0,
+			"wait": 0.0,
+			"unit": "%"
+		}
+	}
+},
+{
+	"period": {
+		"duration": 250.3,
+		"unit": "ms"
+	},
+	"frequency": {
+		"requested": 350.0,
+		"actual": 350.0,
+		"unit": "MHz"
+	},
+	"power": {
+		"GPU": 0.2,
+		"Package": 28.64,
+		"unit": "W"
+	},
+	"engines": {
+		"Render/3D": {
+			"busy": 12.7,
+			"sema": 0.0,
+			"wait": 0.0,
+			"unit": "%"
+		},
+		"Video": {
+			"busy": 40.2,
+			"sema": 0.0,
+			"wait": 0.0,
+			"unit": "%"
+		},
+		"VideoEnhance": {
+			"busy": 5.0,
+			"sema": 0.0,
+			"wait": 0.0,
+			"unit": "%"
+		}
+	},
+	"clients": {
+		"4242": {
+			"name": "ffmpeg",
+			"pid": "4242"
+		}
+	}
+},
+{
+	"period": {
+		"duration": 250.0,
+		"unit": "ms"
+	},
+	"frequency": {
+		"requested": 999.0,

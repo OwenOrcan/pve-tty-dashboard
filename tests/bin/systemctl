@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Test double for systemctl: logs each call to $FAKE_SYSTEMCTL_LOG.
+# "is-active" fails unless $FAKE_ACTIVE=1, so the wizard sees a stopped dashboard by default.
+
+printf '%s\n' "$*" >> "${FAKE_SYSTEMCTL_LOG:-/dev/null}"
+case $1 in
+    is-active)
+        [ "${FAKE_ACTIVE:-0}" = 1 ] ;;
+    is-enabled)
+        echo disabled
+        exit 1 ;;
+    *)
+        exit 0 ;;
+esac

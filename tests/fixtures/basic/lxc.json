@@ -1,0 +1,6 @@
+[
+  {"vmid":"101","name":"web","status":"running","type":"lxc","cpu":0.0123,"cpus":1,"mem":89128960,"maxmem":1073741824},
+  {"vmid":"100","name":"dns","status":"running","type":"lxc","cpu":0.002,"cpus":1,"mem":52428800,"maxmem":536870912},
+  {"vmid":"102","name":"media","status":"running","type":"lxc","cpu":0.71,"cpus":4,"mem":7516192768,"maxmem":8589934592},
+  {"vmid":"103","name":"backup","status":"stopped","type":"lxc","cpu":0,"cpus":2,"mem":0,"maxmem":2147483648}
+]

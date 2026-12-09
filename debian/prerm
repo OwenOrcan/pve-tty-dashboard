@@ -1,0 +1,22 @@
+#!/bin/sh
+set -e
+
+# On removal, give tty1 back to the login prompt if the dashboard was using it.
+case "$1" in
+    remove|deconfigure)
+        if [ -d /run/systemd/system ]; then
+            if systemctl is-enabled --quiet pve-tty-dashboard.service 2>/dev/null || systemctl is-active --quiet pve-tty-dashboard.service 2>/dev/null; then
+                deb-systemd-invoke stop pve-tty-dashboard.service || true
+                # "pve-tty-dashboard enable" used systemctl, and getty@tty1 belongs to systemd,
+                # so deb-systemd-helper cannot undo either (see the lintian overrides).
+                systemctl disable pve-tty-dashboard.service || true
+                systemctl enable getty@tty1.service || true
+                deb-systemd-invoke start getty@tty1.service || true
+            fi
+        fi
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

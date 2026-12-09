@@ -1,0 +1,7 @@
+[
+  {"storage":"local","type":"dir","active":1,"enabled":1,"shared":0,"total":100861726720,"used":22081110016,"avail":73618006016,"used_fraction":0.218925},
+  {"storage":"local-lvm","type":"lvmthin","active":1,"enabled":1,"shared":0,"total":852878163968,"used":204692799488,"avail":648185364480,"used_fraction":0.24},
+  {"storage":"nas-media","type":"nfs","active":1,"enabled":1,"shared":1,"total":7999000000000,"used":7039120000000,"avail":959880000000,"used_fraction":0.88},
+  {"storage":"pbs","type":"pbs","active":0,"enabled":1,"shared":1,"total":0,"used":0,"avail":0},
+  {"storage":"old-usb","type":"dir","active":0,"enabled":0}
+]

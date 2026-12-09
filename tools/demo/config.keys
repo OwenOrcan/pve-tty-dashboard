@@ -1,0 +1,35 @@
+# Keystrokes for "pve-tty-dashboard config": move the guest list up, save.
+# menu: down to "rows"
+2.0 \x1b[B
+0.35 \x1b[B
+0.35 \x1b[B
+0.35 \x1b[B
+0.35 \x1b[B
+0.35 \x1b[B
+0.9 \r
+# rows: keep all ticked
+1.6 \r
+# change the order? yes
+1.6 \t
+0.6 \r
+# the cursor starts on "done": go up to guests, move it up three places
+1.4 \x1b[A
+0.9 \r
+1.0 \r
+1.0 \r
+# down to "done"
+1.2 \x1b[B
+0.35 \x1b[B
+0.35 \x1b[B
+0.35 \x1b[B
+0.9 \r
+# menu: down to "save"
+1.2 \x1b[B
+0.3 \x1b[B
+0.3 \x1b[B
+0.3 \x1b[B
+0.3 \x1b[B
+0.3 \x1b[B
+0.3 \x1b[B
+0.3 \x1b[B
+0.9 \r

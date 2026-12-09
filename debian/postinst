@@ -1,0 +1,16 @@
+#!/bin/sh
+set -e
+
+if [ "$1" = configure ]; then
+    if [ -z "$2" ]; then
+        echo "pve-tty-dashboard is installed. Run 'pve-tty-dashboard setup' to configure it."
+    elif [ -d /run/systemd/system ] && { systemctl is-enabled --quiet pve-tty-dashboard.service || systemctl is-active --quiet pve-tty-dashboard.service; }; then
+        # Upgrade of a dashboard in use: reload the unit file and restart, so the new code runs.
+        systemctl daemon-reload || true
+        deb-systemd-invoke restart pve-tty-dashboard.service || true
+    fi
+fi
+
+#DEBHELPER#
+
+exit 0

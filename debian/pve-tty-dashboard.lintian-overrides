@@ -1,0 +1,5 @@
+# "pve-tty-dashboard enable" enables this unit with systemctl and disables getty@tty1, which
+# belongs to systemd. deb-systemd-helper only undoes what it enabled itself, so on removal the
+# prerm has to call systemctl to disable the unit and re-enable getty@tty1. Starting and
+# stopping go through deb-systemd-invoke.
+pve-tty-dashboard: maintainer-script-calls-systemctl [prerm:*]

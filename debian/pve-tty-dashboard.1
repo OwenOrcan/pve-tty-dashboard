@@ -1,0 +1,57 @@
+.TH PVE-TTY-DASHBOARD 1 "2026-12-09" "pve-tty-dashboard 1.0.0" "User Commands"
+.SH NAME
+pve-tty-dashboard \- live status dashboard on a Proxmox VE node's tty1
+.SH SYNOPSIS
+.B pve-tty-dashboard
+.I command
+.SH DESCRIPTION
+.B pve-tty-dashboard
+replaces the tty1 login prompt of a Proxmox VE node with a read-only,
+auto-refreshing summary: CPU, memory, temperature, GPU, network, storage and
+NAS shares, UPS, and every VM and container. tty2 to tty6 keep their login
+prompts.
+.SH COMMANDS
+.TP
+.B setup
+Interactive setup: screen resolution and font, network interface, storages,
+UPS, GPU, guests, rows and their order, refresh and colour thresholds. Ends
+with a preview and asks before taking over tty1.
+.TP
+.B config
+Menu to change one part of the setup, then save and apply.
+.TP
+.B config show
+Print the effective configuration.
+.TP
+.B preview
+Render one frame in the current terminal, sized like the configured screen.
+.TP
+.B enable
+Disable getty@tty1 and start the dashboard on tty1.
+.TP
+.B disable
+Stop the dashboard and give tty1 back to getty.
+.TP
+.B status
+Show whether the dashboard or getty owns tty1.
+.TP
+.B version
+Print the version.
+.SH FILES
+.TP
+.I /etc/pve-tty-dashboard.conf
+KEY="value" lines written by
+.BR setup .
+The file is parsed, never executed; unknown keys and invalid values are
+ignored and reported in the journal.
+.TP
+.I /usr/lib/systemd/system/pve-tty-dashboard.service
+The unit that runs the renderer on tty1.
+.SH RECOVERY
+Plug in a keyboard and press Ctrl+Alt+F2 for a login prompt, then run
+.BR "pve-tty-dashboard disable" .
+Removing the package also gives tty1 back to getty.
+.SH SEE ALSO
+.BR pvesh (1),
+.BR upsc (8),
+.BR setfont (8)

@@ -1,0 +1,57 @@
+# Keystrokes for "pve-tty-dashboard setup" (see record.py for the format).
+# welcome
+2.5 \r
+# screen: 1024x600 is detected and already ticked
+2.0 \r
+# text size: move to 10x20 and pick it
+1.6 \x1b[B
+0.5 \x1b[B
+0.7 \x20
+0.9 \r
+# network: vmbr0
+1.8 \r
+# storage: untick "local"
+1.8 \x20
+1.0 \r
+# shorter names? yes
+1.6 \t
+0.6 \r
+# rename nas-media to NAS
+1.2 \x1b[B
+0.7 \r
+1.0 \x1b[3~
+0.1 type:NAS
+0.8 \r
+# finished renaming
+1.2 \x1b[B
+0.4 \x1b[B
+0.4 \x1b[B
+0.7 \r
+# UPS? yes
+1.8 \t
+0.6 \r
+# NUT server: localhost
+1.6 \r
+# pick the UPS
+1.4 \r
+# it answered, use it
+2.2 \r
+# GPU: auto (Intel detected)
+2.0 \r
+# guests: untick "stopped"
+1.6 \x1b[B
+0.4 \x1b[B
+0.7 \x20
+0.9 \r
+# rows: keep all
+1.8 \r
+# change the order? no
+1.6 \r
+# refresh and colours: keep
+1.8 \r
+# save
+3.0 \r
+# look at the preview, then continue
+5.0 \r
+# take over tty1: yes
+2.2 \r

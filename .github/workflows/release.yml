@@ -1,0 +1,123 @@
+name: release
+
+# Push a tag like v1.0.0 (matching debian/changelog) to build the .deb, attach it to a
+# GitHub Release, and add it to the signed APT repository served from the gh-pages branch.
+# Needs the APT_SIGNING_KEY secret: see docs/RELEASING.md.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container: debian:trixie
+    env:
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install build tools
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends build-essential debhelper lintian
+
+      - name: Check the tag matches debian/changelog
+        run: |
+          v="$(dpkg-parsechangelog -S Version)"
+          if [ "v$v" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match version $v in debian/changelog"
+            exit 1
+          fi
+
+      - name: Build the package
+        run: |
+          dpkg-buildpackage -us -uc -b
+          mkdir -p dist
+          mv ../pve-tty-dashboard_*_all.deb dist/
+          lintian --fail-on error,warning dist/*.deb
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: deb
+          path: dist/*.deb
+
+  github-release:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb
+          path: dist
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/*.deb
+          --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+
+  apt-repo:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: deb
+          path: dist
+
+      - name: Install reprepro
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends reprepro
+
+      - name: Import the signing key
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          if [ -z "$APT_SIGNING_KEY" ]; then
+            echo "The APT_SIGNING_KEY secret is not set (see docs/RELEASING.md)"
+            exit 1
+          fi
+          printf '%s\n' "$APT_SIGNING_KEY" | gpg --batch --import
+          fpr="$(gpg --list-secret-keys --with-colons | awk -F: '$1 == "fpr" { print $10; exit }')"
+          echo "KEY_FPR=$fpr" >> "$GITHUB_ENV"
+
+      - name: Add the package to the repository on gh-pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin gh-pages >/dev/null; then
+            git fetch origin gh-pages:gh-pages
+            git worktree add site gh-pages
+          else
+            git worktree add --orphan -b gh-pages site
+          fi
+          mkdir -p site/conf
+          {
+            echo "Origin: pve-tty-dashboard"
+            echo "Label: pve-tty-dashboard"
+            echo "Codename: stable"
+            echo "Architectures: amd64 arm64"
+            echo "Components: main"
+            echo "Description: pve-tty-dashboard packages"
+            echo "SignWith: $KEY_FPR"
+          } > site/conf/distributions
+          reprepro -b site includedeb stable dist/*.deb
+          gpg --armor --export "$KEY_FPR" > site/pve-tty-dashboard.asc
+          gpg --export "$KEY_FPR" > site/pve-tty-dashboard.gpg
+          touch site/.nojekyll
+          cd site
+          git add conf db dists pool pve-tty-dashboard.asc pve-tty-dashboard.gpg .nojekyll
+          git commit -m "apt: add $GITHUB_REF_NAME"
+          git push origin gh-pages

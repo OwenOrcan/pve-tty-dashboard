@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# pve-tty-dashboard: command-line entry point. Run "pve-tty-dashboard help".
+
+set -u
+
+PTD_VERSION="1.0.0"
+UNIT="pve-tty-dashboard.service"
+
+PTD_LIB="$(cd "$(dirname "$(readlink -f "$0")")/../lib/pve-tty-dashboard" 2>/dev/null && pwd)" || {
+    echo "pve-tty-dashboard: library directory not found" >&2
+    exit 1
+}
+# shellcheck source=lib/pve-tty-dashboard/common.sh
+. "$PTD_LIB/common.sh"
+# shellcheck source=lib/pve-tty-dashboard/config.sh
+. "$PTD_LIB/config.sh"
+# shellcheck source=lib/pve-tty-dashboard/gpu.sh
+. "$PTD_LIB/gpu.sh"
+
+usage() {
+    cat <<EOF
+pve-tty-dashboard $PTD_VERSION: live status dashboard on a Proxmox VE node's tty1
+
+Usage: pve-tty-dashboard <command>
+
+  setup         interactive setup: screen, storage, UPS, GPU, guests, layout
+  config        change one part of the setup (menu)
+  config show   print the effective configuration
+  preview       render one frame in this terminal
+  enable        show the dashboard on tty1 (replaces the tty1 login prompt)
+  disable       give tty1 back to the login prompt
+  status        show whether the dashboard owns tty1
+  version       print the version
+
+Config file: $PTD_CONF
+tty2 to tty6 keep their login prompts: plug in a keyboard and press Ctrl+Alt+F2.
+EOF
+}
+
+need_root() {
+    [ "$(id -u)" = 0 ] && return 0
+    [ -n "${PTD_FIXTURES:-}" ] && return 0
+    echo "pve-tty-dashboard: '$1' needs root (try: sudo pve-tty-dashboard $1)" >&2
+    exit 1
+}
+
+load_config() {
+    local e
+    cfg_load
+    for e in "${CFG_ERRORS[@]}"; do echo "pve-tty-dashboard: $PTD_CONF: $e" >&2; done
+}
+
+ptd_enable() {
+    systemctl daemon-reload &&
+        systemctl disable --now getty@tty1.service &&
+        systemctl enable --now "$UNIT"
+}
+
+ptd_disable() {
+    systemctl disable --now "$UNIT"
+    systemctl enable --now getty@tty1.service
+}
+
+ptd_is_active() {
+    systemctl is-active --quiet "$UNIT" 2>/dev/null
+}
+
+# The renderer reads its config once at start, so a running dashboard needs a restart.
+ptd_apply() {
+    if ptd_is_active; then
+        systemctl restart "$UNIT" && echo "Restarted the dashboard on tty1 with the new settings."
+    fi
+}
+
+ptd_preview() {
+    local geo cols="" rows=""
+    geo="$(panel_geometry)"
+    [ -n "$geo" ] && read -r cols rows <<<"$geo"
+    PTD_ONESHOT=1 PTD_COLS="${PTD_COLS:-$cols}" PTD_ROWS="${PTD_ROWS:-$rows}" "$PTD_LIB/render"
+}
+
+ptd_status() {
+    local en act
+    en="$(systemctl is-enabled "$UNIT" 2>/dev/null)"
+    act="$(systemctl is-active "$UNIT" 2>/dev/null)"
+    echo "dashboard:    ${en:-unknown}, ${act:-unknown}"
+    echo "getty@tty1:   $(systemctl is-enabled getty@tty1.service 2>/dev/null), $(systemctl is-active getty@tty1.service 2>/dev/null)"
+    if [ -r "$PTD_CONF" ]; then
+        echo "config:       $PTD_CONF"
+    else
+        echo "config:       none yet, run 'pve-tty-dashboard setup'"
+    fi
+}
+
+cmd="${1:-help}"
+case $cmd in
+    setup)
+        need_root setup
+        load_config
+        # shellcheck source=lib/pve-tty-dashboard/setup.sh
+        . "$PTD_LIB/setup.sh"
+        wizard_setup
+        ;;
+    config)
+        if [ "${2:-}" = show ]; then
+            load_config
+            cfg_dump
+        else
+            need_root config
+            load_config
+            # shellcheck source=lib/pve-tty-dashboard/setup.sh
+            . "$PTD_LIB/setup.sh"
+            wizard_config_menu
+        fi
+        ;;
+    preview)
+        load_config
+        ptd_preview
+        ;;
+    enable)
+        need_root enable
+        ptd_enable && echo "The dashboard now owns tty1. Undo with: pve-tty-dashboard disable"
+        ;;
+    disable)
+        need_root disable
+        ptd_disable && echo "tty1 shows the login prompt again."
+        ;;
+    status)
+        ptd_status
+        ;;
+    version|--version|-V)
+        echo "pve-tty-dashboard $PTD_VERSION"
+        ;;
+    help|--help|-h)
+        usage
+        ;;
+    *)
+        usage >&2
+        exit 2
+        ;;
+esac
