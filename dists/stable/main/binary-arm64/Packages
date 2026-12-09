@@ -1,0 +1,26 @@
+Package: pve-tty-dashboard
+Version: 1.0.0
+Architecture: all
+Maintainer: Owen Orcan <owenorcan@gmail.com>
+Installed-Size: 77
+Depends: bash (>= 5), jq, whiptail, kbd, console-setup-linux
+Suggests: nut-client, intel-gpu-tools
+Homepage: https://github.com/OwenOrcan/pve-tty-dashboard
+Priority: optional
+Section: admin
+Filename: pool/main/p/pve-tty-dashboard/pve-tty-dashboard_1.0.0_all.deb
+Size: 21384
+SHA256: 2a04b41b71d12e5d81ed5e5c2af3fc2cd3b4e237ae157f1d9b118becd7879daa
+SHA1: f38cb6d6c45aad95e8526f1a3de62b4795950721
+MD5sum: 3dc60d9069dbf5928c2de93a7e391d11
+Description: live status dashboard on a Proxmox VE node's console
+ Replaces the tty1 login prompt of a Proxmox VE node with a read-only,
+ auto-refreshing summary for a small monitor attached to the node: CPU,
+ memory, temperature, GPU, network, storage and NAS shares, UPS, and every
+ VM and container.
+ .
+ Run "pve-tty-dashboard setup" after installing. It picks a console font for
+ the screen's resolution and walks through storages, UPS, GPU and layout.
+ Installing the package does not touch tty1; tty2 to tty6 always keep their
+ login prompts.
+

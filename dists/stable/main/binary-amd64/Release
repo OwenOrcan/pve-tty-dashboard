@@ -1,0 +1,5 @@
+Component: main
+Origin: pve-tty-dashboard
+Label: pve-tty-dashboard
+Architecture: amd64
+Description: pve-tty-dashboard packages

@@ -1,0 +1,7 @@
+Origin: pve-tty-dashboard
+Label: pve-tty-dashboard
+Codename: stable
+Architectures: amd64 arm64
+Components: main
+Description: pve-tty-dashboard packages
+SignWith: A47A9918F3234F622584E0309A83E48B1E2EA671

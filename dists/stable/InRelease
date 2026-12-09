@@ -1,0 +1,47 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+Origin: pve-tty-dashboard
+Label: pve-tty-dashboard
+Codename: stable
+Date: Wed, 09 Dec 2026 18:53:34 UTC
+Architectures: amd64 arm64
+Components: main
+Description: pve-tty-dashboard packages
+MD5Sum:
+ 9ea9acd9773b5af787dac6331a8f86bd 1109 main/binary-amd64/Packages
+ 5085fd557727484cc91cf236e1b2d110 708 main/binary-amd64/Packages.gz
+ b79a3bd165494666e284d62f02d6cc6e 127 main/binary-amd64/Release
+ 9ea9acd9773b5af787dac6331a8f86bd 1109 main/binary-arm64/Packages
+ 5085fd557727484cc91cf236e1b2d110 708 main/binary-arm64/Packages.gz
+ c60e26f0eb735f498da15af5b5534765 127 main/binary-arm64/Release
+SHA1:
+ c8faea72e7815cb8bd9a6b06db754a8475a4374c 1109 main/binary-amd64/Packages
+ 825afaebc16b5a710f1756cc6622f2a36fa2bb16 708 main/binary-amd64/Packages.gz
+ 0354ac4b8b8bd097a9d7fb301dbb4505f8c1f866 127 main/binary-amd64/Release
+ c8faea72e7815cb8bd9a6b06db754a8475a4374c 1109 main/binary-arm64/Packages
+ 825afaebc16b5a710f1756cc6622f2a36fa2bb16 708 main/binary-arm64/Packages.gz
+ 2af48dea639d34f58c102e17e8c99b3b6ed1a2c4 127 main/binary-arm64/Release
+SHA256:
+ 314f42407eac66ff3ef53ad5500de38255ebfe6504444bbc11a94cdb78ddcc2b 1109 main/binary-amd64/Packages
+ 8329d12d1f53da3a683bd67b9d58f3e72291ea1914afa45c52c406256ee0e089 708 main/binary-amd64/Packages.gz
+ cde864527265f2c256418bbd1624bf7bdf0bce6d23bd990bf9fab5315e36f60a 127 main/binary-amd64/Release
+ 314f42407eac66ff3ef53ad5500de38255ebfe6504444bbc11a94cdb78ddcc2b 1109 main/binary-arm64/Packages
+ 8329d12d1f53da3a683bd67b9d58f3e72291ea1914afa45c52c406256ee0e089 708 main/binary-arm64/Packages.gz
+ 968d45f1114b622e4b676268a46be98dab09d449919fdd77565178b3c206680f 127 main/binary-arm64/Release
+-----BEGIN PGP SIGNATURE-----
+
+iQIzBAEBCgAdFiEEpHqZGPMjT2IlhOAwmoPkix4upnEFAmsZo64ACgkQmoPkix4u
+pnGoyQ//T3a475UgMT7YVeqZnvfzclUle4UMrMNxOC91ELb6LvFLraE3hSZINHl0
+nKlsvd1XO9gqeQFdhXGg6VNkWQqZykQnOdGuw3K12iW3AGhmoJRWXSV0yRdgn6SO
+lmjLUqDiDOfmEh74b8F+w38ScsaFeIRnhk0uT7joVoD4MPRcrco+ju7O73HEwrON
+nLuiVebycWSWpyQL5BwjIPfzDZ6dppV4sCYyzFK1CaGeNLfTVwvfpm/hsSe/3n8o
+yvQTeH4iD6UFttAy9DZ85+TE10beAWYo7GD1m8YrT95vCw1LfrL6+RjzIpWD44iy
+09swWrIWUQasRQGTAiCXocgFV5qnZqHDUgQoy/oksmYxgvK3tWr6Gii60OqFTph6
+RlCJ8Nnyjyw5ETgFn058sV4J7NYYf4u+0u73976Y1z1HWU9cPYFHCziPkeMHz7Q3
+DfzASTU2JzAlGp8q0LBFhvyYaHbR82HJR/zIjn3UReD1yCkZQdy093uZdgpvqPAd
+vMsH7OLcrw6U3NqerI0sMRQfp3xo6tfKhTjNJFg1ZZxwxWyzstnZ9L6XzoqnVKem
+2dpoFkN1wZD8q7uz6tcB+/xZ953bjyCBziF4ttryWfSBQDPUQ7HRJrLuoErwOa/a
+tr0qmQQOoiaBDeiHHbFGQnaq/TlupqhHrPcIBXzgwpe4O2+WreE=
+=rVrU
+-----END PGP SIGNATURE-----
